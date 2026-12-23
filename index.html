@@ -1,3 +1,271 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0a0a1a">
+<title>CRAZY RACE 3D</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none; }
+  html, body { width:100%; height:100%; overflow:hidden; background:#0a0a1a; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; touch-action:none; }
+  #game-canvas { position:fixed; top:0; left:0; width:100%; height:100%; display:block; touch-action:none; }
+
+  #hud { position:fixed; top:0; left:0; width:100%; padding:16px 20px; display:flex; justify-content:space-between; align-items:flex-start; pointer-events:none; z-index:10; padding-top:max(16px, env(safe-area-inset-top)); gap:8px; }
+  .hud-panel { background:rgba(10,10,30,0.7); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border:1px solid rgba(255,255,255,0.12); border-radius:14px; padding:10px 16px; color:#fff; }
+  .hud-label { font-size:10px; font-weight:600; letter-spacing:1.2px; text-transform:uppercase; color:rgba(255,255,255,0.55); margin-bottom:2px; }
+  .hud-value { font-size:22px; font-weight:800; font-variant-numeric:tabular-nums; line-height:1.1; }
+  .hud-value.speed { color:#4af0ff; }
+  .hud-value.distance { color:#ffd93d; }
+  #hud-center { display:flex; flex-direction:column; align-items:center; gap:6px; flex:1; }
+  #lives-container { display:flex; gap:4px; background:rgba(10,10,30,0.7); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); border:1px solid rgba(255,255,255,0.12); border-radius:14px; padding:8px 14px; }
+  .life-icon { width:20px; height:20px; display:flex; align-items:center; justify-content:center; font-size:18px; transition:transform 0.3s, opacity 0.3s; }
+  .life-icon.lost { opacity:0.2; transform:scale(0.7); }
+  #boost-indicator { position:fixed; top:90px; left:50%; transform:translateX(-50%); width:140px; height:6px; background:rgba(255,255,255,0.15); border-radius:3px; overflow:hidden; z-index:10; pointer-events:none; opacity:0; transition:opacity 0.3s; }
+  #boost-indicator.active { opacity:1; }
+  #boost-fill { height:100%; width:0%; background:linear-gradient(90deg,#ff6b35,#ffd93d); border-radius:3px; transition:width 0.1s linear; }
+
+  #controls { position:fixed; bottom:0; left:0; width:100%; height:100%; pointer-events:none; z-index:20; }
+  #joystick-zone { position:absolute; bottom:max(30px, env(safe-area-inset-bottom)); left:30px; width:140px; height:140px; pointer-events:auto; touch-action:none; }
+  #joystick-base { position:absolute; width:100%; height:100%; border-radius:50%; background:rgba(255,255,255,0.08); border:2px solid rgba(255,255,255,0.25); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); }
+  #joystick-knob { position:absolute; width:56px; height:56px; border-radius:50%; background:radial-gradient(circle at 35% 35%, rgba(255,255,255,0.95), rgba(200,210,255,0.85)); box-shadow:0 4px 20px rgba(74,240,255,0.4), inset 0 2px 4px rgba(255,255,255,0.5); top:50%; left:50%; transform:translate(-50%,-50%); transition:transform 0.05s linear; will-change:transform; }
+  #action-buttons { position:absolute; bottom:max(40px, env(safe-area-inset-bottom)); right:24px; display:flex; flex-direction:column; gap:16px; pointer-events:auto; }
+  .action-btn { width:76px; height:76px; border-radius:50%; border:2px solid rgba(255,255,255,0.3); background:rgba(10,10,30,0.55); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); color:#fff; font-size:11px; font-weight:800; letter-spacing:0.8px; text-transform:uppercase; display:flex; flex-direction:column; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation; transition:transform 0.1s, background 0.15s; position:relative; overflow:hidden; }
+  .action-btn:active, .action-btn.pressed { transform:scale(0.92); }
+  #btn-jump { border-color:rgba(74,240,255,0.6); background:rgba(74,240,255,0.15); }
+  #btn-jump:active, #btn-jump.pressed { background:rgba(74,240,255,0.35); box-shadow:0 0 30px rgba(74,240,255,0.5); }
+  #btn-boost { border-color:rgba(255,107,53,0.6); background:rgba(255,107,53,0.15); }
+  #btn-boost:active, #btn-boost.pressed { background:rgba(255,107,53,0.35); box-shadow:0 0 30px rgba(255,107,53,0.5); }
+  .action-btn .btn-icon { font-size:24px; margin-bottom:2px; }
+  .action-btn .btn-label { font-size:8px; opacity:0.8; }
+
+  .screen { position:fixed; top:0; left:0; width:100%; height:100%; display:flex; flex-direction:column; align-items:center; z-index:50; background:rgba(5,5,20,0.96); backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px); transition:opacity 0.4s, visibility 0.4s; overflow-y:auto; padding:20px; justify-content:flex-start; padding-top:max(40px, env(safe-area-inset-top)); }
+  .screen.hidden { opacity:0; visibility:hidden; pointer-events:none; }
+  .screen.center { justify-content:center; padding-top:20px; }
+
+  .screen-title { font-size:42px; font-weight:900; letter-spacing:4px; background:linear-gradient(135deg,#4af0ff 0%,#ffd93d 50%,#ff6b35 100%); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; margin-bottom:8px; text-align:center; line-height:1.1; }
+  .screen-title.fail { background:linear-gradient(135deg,#ff3355,#ff6b35); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+  .screen-subtitle { font-size:13px; color:rgba(255,255,255,0.5); letter-spacing:2px; text-transform:uppercase; margin-bottom:24px; text-align:center; padding:0 20px; }
+
+  .btn-primary { background:linear-gradient(135deg,#4af0ff,#2a9df4); border:none; border-radius:50px; padding:16px 48px; font-size:15px; font-weight:800; letter-spacing:1.5px; text-transform:uppercase; color:#0a0a1a; cursor:pointer; touch-action:manipulation; transition:transform 0.15s, box-shadow 0.15s; box-shadow:0 8px 32px rgba(74,240,255,0.35); margin-top:12px; }
+  .btn-primary:active { transform:scale(0.95); }
+  .btn-secondary { background:rgba(255,255,255,0.08); border:2px solid rgba(255,255,255,0.2); border-radius:50px; padding:14px 32px; font-size:14px; font-weight:700; letter-spacing:1.2px; text-transform:uppercase; color:#fff; cursor:pointer; touch-action:manipulation; transition:transform 0.15s, background 0.15s; margin-top:10px; }
+  .btn-secondary:active { transform:scale(0.95); background:rgba(255,255,255,0.15); }
+
+  .result-stats { display:flex; gap:24px; margin-bottom:24px; flex-wrap:wrap; justify-content:center; }
+  .result-stat { text-align:center; }
+  .result-stat .label { font-size:10px; letter-spacing:1.5px; text-transform:uppercase; color:rgba(255,255,255,0.45); margin-bottom:4px; }
+  .result-stat .value { font-size:28px; font-weight:800; color:#fff; font-variant-numeric:tabular-nums; }
+  .result-stat .value.gold { color:#ffd93d; }
+  .result-stat .value.cyan { color:#4af0ff; }
+  .result-stat .value.coins { color:#ffcc00; }
+
+  .banner { width:100%; max-width:500px; height:120px; border-radius:20px; margin-bottom:20px; position:relative; overflow:hidden; display:flex; align-items:center; justify-content:center; box-shadow:0 8px 32px rgba(0,0,0,0.5); }
+  .banner-grid { position:absolute; inset:0; background-image:linear-gradient(rgba(74,240,255,0.15) 1px, transparent 1px), linear-gradient(90deg, rgba(74,240,255,0.15) 1px, transparent 1px); background-size:30px 30px; perspective:400px; transform:rotateX(60deg) translateY(40%); transform-origin:bottom center; }
+  .banner-text { position:relative; z-index:2; text-align:center; }
+  .banner-title { font-size:32px; font-weight:900; letter-spacing:3px; background:linear-gradient(135deg,#4af0ff,#ffd93d,#ff6b35); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; text-shadow:0 0 30px rgba(74,240,255,0.5); }
+  .banner-sub { font-size:11px; color:rgba(255,255,255,0.7); letter-spacing:2px; text-transform:uppercase; margin-top:4px; }
+  .banner-glow { position:absolute; width:300px; height:300px; border-radius:50%; background:radial-gradient(circle, rgba(74,240,255,0.3), transparent 70%); animation:pulse 3s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { transform:scale(1); opacity:0.6; } 50% { transform:scale(1.2); opacity:0.9; } }
+
+  .top-bar { display:flex; justify-content:space-between; align-items:center; width:100%; max-width:500px; margin-bottom:16px; gap:12px; }
+  .coin-badge { display:flex; align-items:center; gap:6px; background:rgba(255,204,0,0.15); border:1px solid rgba(255,204,0,0.4); border-radius:20px; padding:8px 16px; color:#ffcc00; font-weight:800; font-size:16px; }
+  .back-btn { width:42px; height:42px; border-radius:50%; border:2px solid rgba(255,255,255,0.2); background:rgba(255,255,255,0.08); color:#fff; font-size:20px; cursor:pointer; touch-action:manipulation; display:flex; align-items:center; justify-content:center; transition:transform 0.15s; }
+  .back-btn:active { transform:scale(0.92); }
+
+  .tab-bar { display:flex; gap:8px; margin-bottom:20px; background:rgba(255,255,255,0.05); border-radius:50px; padding:4px; width:100%; max-width:500px; }
+  .tab-btn { flex:1; padding:10px 12px; background:transparent; border:none; color:rgba(255,255,255,0.5); font-weight:700; font-size:12px; letter-spacing:1px; text-transform:uppercase; border-radius:50px; cursor:pointer; touch-action:manipulation; transition:all 0.2s; }
+  .tab-btn.active { background:linear-gradient(135deg,#4af0ff,#2a9df4); color:#0a0a1a; }
+
+  .shop-grid { display:grid; grid-template-columns:repeat(2, 1fr); gap:12px; width:100%; max-width:500px; margin-bottom:20px; }
+  .shop-card { background:rgba(20,20,50,0.7); border:2px solid rgba(255,255,255,0.12); border-radius:16px; padding:14px; display:flex; flex-direction:column; align-items:center; gap:8px; transition:all 0.2s; position:relative; }
+  .shop-card.owned { border-color:rgba(74,240,255,0.4); }
+  .shop-card.selected { border-color:#4af0ff; background:rgba(74,240,255,0.12); box-shadow:0 0 20px rgba(74,240,255,0.3); }
+  .shop-avatar { width:64px; height:64px; border-radius:50%; position:relative; box-shadow:inset 0 -4px 8px rgba(0,0,0,0.3); overflow:hidden; }
+  .shop-avatar::after { content:''; position:absolute; bottom:12px; left:50%; transform:translateX(-50%); width:30px; height:9px; border-radius:2px; background:rgba(0,0,0,0.7); }
+  .shop-name { font-size:11px; font-weight:800; letter-spacing:1px; text-transform:uppercase; color:#fff; }
+  .shop-perk { font-size:9px; color:rgba(255,255,255,0.55); text-align:center; line-height:1.3; min-height:24px; }
+  .shop-btn { width:100%; padding:8px 12px; border-radius:50px; border:none; font-size:11px; font-weight:800; letter-spacing:1px; text-transform:uppercase; cursor:pointer; touch-action:manipulation; transition:transform 0.15s; }
+  .shop-btn:active { transform:scale(0.95); }
+  .shop-btn.buy { background:linear-gradient(135deg,#ffcc00,#ff9900); color:#1a1a1a; }
+  .shop-btn.equip { background:linear-gradient(135deg,#4af0ff,#2a9df4); color:#0a0a1a; }
+  .shop-btn.equipped { background:rgba(255,255,255,0.15); color:rgba(255,255,255,0.6); cursor:default; }
+  .shop-btn.locked { background:rgba(255,255,255,0.08); color:rgba(255,255,255,0.4); }
+
+  .upgrade-card { background:rgba(20,20,50,0.7); border:2px solid rgba(255,255,255,0.12); border-radius:16px; padding:14px 16px; margin-bottom:10px; display:flex; align-items:center; gap:14px; width:100%; max-width:500px; }
+  .upgrade-icon { width:48px; height:48px; border-radius:12px; background:rgba(74,240,255,0.15); display:flex; align-items:center; justify-content:center; font-size:24px; flex-shrink:0; }
+  .upgrade-info { flex:1; min-width:0; }
+  .upgrade-name { font-size:13px; font-weight:800; letter-spacing:0.8px; text-transform:uppercase; color:#fff; margin-bottom:4px; }
+  .upgrade-desc { font-size:11px; color:rgba(255,255,255,0.55); margin-bottom:6px; }
+  .upgrade-level { display:flex; gap:3px; }
+  .level-dot { width:16px; height:4px; border-radius:2px; background:rgba(255,255,255,0.15); }
+  .level-dot.filled { background:linear-gradient(90deg,#4af0ff,#2a9df4); }
+  .upgrade-btn { padding:8px 14px; border-radius:50px; border:none; background:linear-gradient(135deg,#ffcc00,#ff9900); color:#1a1a1a; font-size:11px; font-weight:800; cursor:pointer; touch-action:manipulation; flex-shrink:0; }
+  .upgrade-btn.maxed { background:rgba(255,255,255,0.15); color:rgba(255,255,255,0.5); cursor:default; }
+
+  .stats-grid { display:grid; grid-template-columns:repeat(2, 1fr); gap:12px; width:100%; max-width:500px; }
+  .stat-box { background:rgba(20,20,50,0.7); border:1px solid rgba(255,255,255,0.12); border-radius:14px; padding:16px; text-align:center; }
+  .stat-box .label { font-size:10px; letter-spacing:1.2px; text-transform:uppercase; color:rgba(255,255,255,0.5); margin-bottom:6px; }
+  .stat-box .value { font-size:24px; font-weight:800; color:#4af0ff; font-variant-numeric:tabular-nums; }
+  .stat-box .value.gold { color:#ffd93d; }
+  .stat-box .value.coins { color:#ffcc00; }
+
+  #error-overlay { position:fixed; top:0; left:0; width:100%; background:rgba(200,30,30,0.95); color:#fff; padding:10px; font-family:monospace; font-size:11px; z-index:9999; display:none; max-height:40vh; overflow-y:auto; }
+  #loading-screen { background:#0a0a1a; z-index:100; }
+  .loader { width:48px; height:48px; border:3px solid rgba(74,240,255,0.2); border-top-color:#4af0ff; border-radius:50%; animation:spin 0.8s linear infinite; margin-bottom:24px; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  #loading-text { color:rgba(255,255,255,0.6); font-size:13px; letter-spacing:2px; text-transform:uppercase; }
+
+  #daily-popup { position:fixed; top:0; left:0; width:100%; height:100%; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,0.7); z-index:200; padding:20px; }
+  #daily-popup.active { display:flex; }
+  .daily-card { background:linear-gradient(135deg,#1a1a3a,#2a2a5a); border:2px solid #ffd93d; border-radius:24px; padding:32px 28px; max-width:340px; width:100%; text-align:center; box-shadow:0 20px 60px rgba(255,217,61,0.4); animation:popIn 0.4s ease-out; }
+  @keyframes popIn { from { transform:scale(0.7); opacity:0; } to { transform:scale(1); opacity:1; } }
+  .daily-icon { font-size:64px; margin-bottom:12px; }
+  .daily-title { font-size:22px; font-weight:900; letter-spacing:2px; color:#ffd93d; margin-bottom:8px; }
+  .daily-amount { font-size:42px; font-weight:900; color:#fff; margin-bottom:4px; }
+  .daily-sub { font-size:12px; color:rgba(255,255,255,0.6); margin-bottom:20px; }
+
+  @media (max-height:600px) {
+    .screen-title { font-size:30px; }
+    #joystick-zone { width:110px; height:110px; bottom:16px; left:16px; }
+    #joystick-knob { width:44px; height:44px; }
+    .action-btn { width:62px; height:62px; }
+    #action-buttons { bottom:20px; right:16px; gap:12px; }
+    .shop-grid { grid-template-columns:repeat(3, 1fr); }
+    .banner { height:90px; }
+    .banner-title { font-size:24px; }
+  }
+  @media (orientation:landscape) {
+    #joystick-zone { bottom:20px; left:20px; width:120px; height:120px; }
+    #joystick-knob { width:48px; height:48px; }
+    .action-btn { width:64px; height:64px; }
+    #action-buttons { bottom:24px; right:20px; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="game-canvas"></canvas>
+<div id="error-overlay"></div>
+
+<div id="hud">
+  <div class="hud-panel"><div class="hud-label">Tezlik</div><div class="hud-value speed" id="hud-speed">0</div></div>
+  <div id="hud-center">
+    <div id="lives-container">
+      <div class="life-icon" data-life="1">❤️</div>
+      <div class="life-icon" data-life="2">❤️</div>
+      <div class="life-icon" data-life="3">❤️</div>
+    </div>
+  </div>
+  <div class="hud-panel"><div class="hud-label">Masofa</div><div class="hud-value distance" id="hud-distance">0m</div></div>
+</div>
+
+<div id="boost-indicator"><div id="boost-fill"></div></div>
+
+<div id="controls">
+  <div id="joystick-zone"><div id="joystick-base"></div><div id="joystick-knob"></div></div>
+  <div id="action-buttons">
+    <button class="action-btn" id="btn-boost"><span class="btn-icon">⚡</span><span class="btn-label">BOOST</span></button>
+    <button class="action-btn" id="btn-jump"><span class="btn-icon">↑</span><span class="btn-label">JUMP</span></button>
+  </div>
+</div>
+
+<div class="screen center" id="menu-screen">
+  <div class="top-bar"><div class="coin-badge"><span>🪙</span><span id="menu-coins">0</span></div></div>
+  <div class="banner">
+    <div class="banner-grid"></div><div class="banner-glow"></div>
+    <div class="banner-text"><div class="banner-title">CRAZY RACE 3D</div><div class="banner-sub">To'siqlardan qoch, finishga yet</div></div>
+  </div>
+  <button class="btn-primary" id="btn-play">O'ynash</button>
+  <button class="btn-secondary" id="btn-shop">🛒 Do'kon</button>
+  <button class="btn-secondary" id="btn-stats">📊 Statistika</button>
+</div>
+
+<div class="screen hidden" id="shop-screen">
+  <div class="top-bar">
+    <button class="back-btn" id="btn-shop-back">←</button>
+    <div class="coin-badge"><span>🪙</span><span id="shop-coins">0</span></div>
+  </div>
+  <div class="banner" style="height:90px;">
+    <div class="banner-grid"></div><div class="banner-glow"></div>
+    <div class="banner-text"><div class="banner-title" style="font-size:24px;">DO'KON</div><div class="banner-sub">Personajlar va upgrade'lar</div></div>
+  </div>
+  <div class="tab-bar">
+    <button class="tab-btn active" data-tab="characters">Personajlar</button>
+    <button class="tab-btn" data-tab="upgrades">Upgrade'lar</button>
+  </div>
+  <div id="shop-content"></div>
+</div>
+
+<div class="screen hidden" id="stats-screen">
+  <div class="top-bar">
+    <button class="back-btn" id="btn-stats-back">←</button>
+    <div class="coin-badge"><span>🪙</span><span id="stats-coins">0</span></div>
+  </div>
+  <div class="banner" style="height:90px;">
+    <div class="banner-grid"></div><div class="banner-glow"></div>
+    <div class="banner-text"><div class="banner-title" style="font-size:24px;">STATISTIKA</div><div class="banner-sub">Sizning natijalaringiz</div></div>
+  </div>
+  <div class="stats-grid">
+    <div class="stat-box"><div class="label">Eng yaxshi masofa</div><div class="value" id="stat-best-distance">0m</div></div>
+    <div class="stat-box"><div class="label">Eng yaxshi vaqt</div><div class="value gold" id="stat-best-time">0.0s</div></div>
+    <div class="stat-box"><div class="label">Jami o'yinlar</div><div class="value" id="stat-total-games">0</div></div>
+    <div class="stat-box"><div class="label">Jami tangalar</div><div class="value coins" id="stat-total-coins">0</div></div>
+    <div class="stat-box"><div class="label">G'alabalar</div><div class="value" id="stat-wins">0</div></div>
+    <div class="stat-box"><div class="label">Eng yaxshi seriya</div><div class="value gold" id="stat-streak">0</div></div>
+  </div>
+</div>
+
+<div class="screen hidden center" id="finish-screen">
+  <div class="banner" style="height:100px;">
+    <div class="banner-grid"></div><div class="banner-glow"></div>
+    <div class="banner-text"><div class="banner-title" style="font-size:36px;">FINISH!</div></div>
+  </div>
+  <div class="result-stats">
+    <div class="result-stat"><div class="label">Vaqt</div><div class="value gold" id="result-time">0.0s</div></div>
+    <div class="result-stat"><div class="label">Masofa</div><div class="value cyan" id="result-distance">0m</div></div>
+    <div class="result-stat"><div class="label">Tangalar</div><div class="value coins" id="result-coins">0</div></div>
+  </div>
+  <button class="btn-primary" id="btn-retry">Qayta O'ynash</button>
+  <button class="btn-secondary" id="btn-menu">Menyuga</button>
+</div>
+
+<div class="screen hidden center" id="gameover-screen">
+  <div class="banner" style="height:100px;">
+    <div class="banner-grid" style="background-image:linear-gradient(rgba(255,51,85,0.15) 1px, transparent 1px), linear-gradient(90deg, rgba(255,51,85,0.15) 1px, transparent 1px);"></div>
+    <div class="banner-glow" style="background:radial-gradient(circle, rgba(255,51,85,0.3), transparent 70%);"></div>
+    <div class="banner-text"><div class="banner-title fail" style="font-size:30px;">YUTQAZDINGIZ</div></div>
+  </div>
+  <div class="screen-subtitle" style="margin-bottom:20px;">To'siqlarga juda ko'p urildingiz</div>
+  <div class="result-stats">
+    <div class="result-stat"><div class="label">Masofa</div><div class="value cyan" id="go-distance">0m</div></div>
+    <div class="result-stat"><div class="label">Tangalar</div><div class="value coins" id="go-coins">0</div></div>
+  </div>
+  <button class="btn-primary" id="btn-retry-go">Qayta Urinish</button>
+  <button class="btn-secondary" id="btn-menu-go">Menyuga</button>
+</div>
+
+<div class="screen hidden center" id="loading-screen">
+  <div class="loader"></div>
+  <div id="loading-text">Yuklanmoqda...</div>
+</div>
+
+<div id="daily-popup">
+  <div class="daily-card">
+    <div class="daily-icon">🎁</div>
+    <div class="daily-title">KUNDALIK BONUS</div>
+    <div class="daily-amount" id="daily-amount">+50</div>
+    <div class="daily-sub">Har kuni kirganingiz uchun!</div>
+    <button class="btn-primary" id="btn-daily-claim" style="width:100%;">OLISH</button>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+
+<script type="module">
 import * as THREE from 'three';
 
 const errorOverlay = document.getElementById('error-overlay');
@@ -78,7 +346,6 @@ scene.add(rimLight);
 const worldGroup = new THREE.Group();
 scene.add(worldGroup);
 
-// Road segments
 const segmentPool = [];
 const roadGeometry = new THREE.BoxGeometry(CONFIG.ROAD_WIDTH, 0.3, CONFIG.SEGMENT_LENGTH);
 const roadMaterial = new THREE.MeshStandardMaterial({ color:0x1a1a3a, roughness:0.85, metalness:0.1 });
@@ -100,7 +367,6 @@ for (let i=0; i<CONFIG.SEGMENT_POOL; i++) {
   segmentPool.push(seg);
 }
 
-// PLAYER (articulated)
 const playerGroup = new THREE.Group();
 scene.add(playerGroup);
 const bodyMat = new THREE.MeshStandardMaterial({ color:0x4af0ff, emissive:0x1a6a8a, emissiveIntensity:0.3, roughness:0.4, metalness:0.3 });
@@ -143,7 +409,7 @@ const shadowBlob = new THREE.Mesh(new THREE.CircleGeometry(0.5, 16), new THREE.M
 shadowBlob.rotation.x = -Math.PI/2; shadowBlob.position.y = 0.01; playerGroup.add(shadowBlob);
 
 function clearAccessories() { while (accessoryGroup.children.length > 0) accessoryGroup.remove(accessoryGroup.children[0]); }
-function buildAccessory(type, character) {
+function buildAccessory(type) {
   clearAccessories();
   if (type === 'none') return;
   if (type === 'flame') {
@@ -190,10 +456,9 @@ function applyCharacter(character) {
   headMat.color.setHex(character.headColor); headMat.emissive.setHex(character.headEmissive);
   armMat.color.setHex(character.armColor); legMat.color.setHex(character.legColor);
   visorMat.emissive.setHex(character.bodyColor);
-  buildAccessory(character.accessory, character);
+  buildAccessory(character.accessory);
 }
 
-// OBSTACLES
 const obstaclePool = [];
 const obstacleMat = new THREE.MeshStandardMaterial({ color:0xff3355, emissive:0x8a1a2a, emissiveIntensity:0.5, roughness:0.4, metalness:0.2 });
 const obstacleGeo = new THREE.BoxGeometry(1.4, 1.0, 1.2);
@@ -204,7 +469,6 @@ for (let i=0; i<12; i++) {
   worldGroup.add(obs); obstaclePool.push(obs);
 }
 
-// RAMPS
 const rampPool = [];
 const rampMat = new THREE.MeshStandardMaterial({ color:0x44aa66, emissive:0x1a4a2a, emissiveIntensity:0.4, roughness:0.6 });
 const rampGeo = new THREE.BoxGeometry(2.0, 0.3, 3.5);
@@ -215,7 +479,6 @@ for (let i=0; i<6; i++) {
   worldGroup.add(ramp); rampPool.push(ramp);
 }
 
-// COINS
 const coinPool = [];
 const coinGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.08, 16);
 const coinMat = new THREE.MeshStandardMaterial({ color:0xffcc00, emissive:0xffaa00, emissiveIntensity:1, roughness:0.2, metalness:0.9 });
@@ -226,7 +489,6 @@ for (let i=0; i<10; i++) {
   worldGroup.add(coin); coinPool.push(coin);
 }
 
-// FINISH
 const finishGroup = new THREE.Group(); finishGroup.visible = false;
 const finishBar = new THREE.Mesh(new THREE.BoxGeometry(CONFIG.ROAD_WIDTH, 0.3, 1.5), new THREE.MeshStandardMaterial({ color:0xffd93d, emissive:0xffd93d, emissiveIntensity:0.7, roughness:0.3 }));
 finishBar.position.y = 0.15; finishGroup.add(finishBar);
@@ -239,7 +501,6 @@ for (const x of [-CONFIG.ROAD_WIDTH/2-0.5, CONFIG.ROAD_WIDTH/2+0.5]) { const p =
 const archTop = new THREE.Mesh(new THREE.BoxGeometry(CONFIG.ROAD_WIDTH+1.2, 0.3, 0.3), archMat); archTop.position.set(0, 4, 0); finishGroup.add(archTop);
 scene.add(finishGroup);
 
-// PARTICLES
 const particlePool = [];
 const particleGeo = new THREE.SphereGeometry(0.08, 6, 6);
 for (let i=0; i<60; i++) {
@@ -292,7 +553,6 @@ const state = {
 function getSelectedCharacter() { return CHARACTERS.find(c=>c.id===save.selectedCharacter) || CHARACTERS[0]; }
 function getUpgradeMult(id) { const up = UPGRADES.find(u=>u.id===id); return up ? up.effect(save.upgrades[id]||0) : 1; }
 
-// JOYSTICK
 const joystickZone = document.getElementById('joystick-zone');
 const joystickKnob = document.getElementById('joystick-knob');
 let joystickTouchId = null, joystickOriginX = 0, joystickOriginY = 0;
@@ -765,4 +1025,4 @@ function init() {
 init();
 </script>
 </body>
-</html>
+</html> 

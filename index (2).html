@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="kaa">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Áwelemen dúwelemen</title>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<style>
+:root{--bg:#172554;--red:#b4233c;--gold:#f2b134;--wool:#fbf5e6;--teal:#1f8a82}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{min-height:100vh;background:var(--bg);color:var(--wool);font:600 16px Nunito,sans-serif;text-align:center;padding:16px}
+h1{font:800 26px Unbounded,sans-serif;color:var(--gold);margin:12px 0}
+.screen{max-width:420px;margin:auto}
+[hidden]{display:none!important}
+button,input{font:800 16px Nunito,sans-serif;border:0;border-radius:14px;padding:14px;width:100%;margin-top:10px}
+button{background:var(--gold);color:var(--bg);cursor:pointer}
+button.alt{background:var(--red);color:var(--wool)}
+input{text-align:center;background:var(--wool)}
+#table{position:relative;width:100%;aspect-ratio:1;margin:12px 0;border-radius:50%;background:var(--red);border:6px double var(--gold);box-shadow:inset 0 0 0 14px var(--red),inset 0 0 0 18px var(--teal)}
+.hand{position:absolute;width:24%;aspect-ratio:1;margin:0;padding:0;border-radius:50%;background:var(--wool);font-size:40px;transition:.2s}
+.hand.on{background:var(--gold);transform:scale(1.2)}
+.hand.out{opacity:.15}
+.hand:disabled{cursor:default}
+.p1{box-shadow:0 0 0 5px var(--teal)}.p0{box-shadow:0 0 0 5px var(--bg)}
+#word{position:absolute;inset:36% 18%;display:flex;align-items:center;justify-content:center;font:800 20px Unbounded,sans-serif}
+#msg{min-height:48px;font-size:18px}
+</style>
+</head>
+<body>
+<div class="screen" id="menu">
+  <h1>Áwelemen<br>dúwelemen</h1>
+  <p>Eki dos, tórt qol. Eki qolı da shıqqan oyınshı utıladı.</p>
+  <button onclick="start('local')">Bir telefonda oynaw</button>
+  <button class="alt" onclick="host()">Bólme ashıw</button>
+  <input id="code" inputmode="numeric" maxlength="5" placeholder="Bólme kodı">
+  <button class="alt" onclick="join()">Bólmege kiriw</button>
+  <p id="status" style="margin-top:12px"></p>
+</div>
+<div class="screen" id="game" hidden>
+  <p id="msg"></p>
+  <div id="table"><div id="word"></div></div>
+  <button id="again" onclick="again()" hidden>Jáne oynaw</button>
+  <button class="alt" onclick="location.reload()">Bas menyu</button>
+</div>
+<script>
+const WORDS='Áwelemen dúwelemen, Salqan iyttiń sanı menen, Áwez molla qayda ketti? Duzǵa ketti. Qashan keler? Jaz keler. Jaz kelmese, Gúz keler. Pállámpish, Sen tur, sen shıq!'.split(' ');
+const POS=[[18,62],[58,62],[58,14],[18,14]];
+const $=id=>document.getElementById(id);
+let mode,me=0,turn=0,out=[],busy=false,conn,peer;
+const hands=POS.map((p,i)=>{
+  const b=document.createElement('button');
+  b.className='hand p'+(i<2?0:1);
+  b.style.left=p[0]+'%';b.style.top=p[1]+'%';
+  b.textContent=i%2?'🤚':'✋';
+  b.onclick=()=>pick(i);
+  $('table').appendChild(b);return b;
+});
+function name(p){return mode==='local'?(p?'2-oyınshı':'1-oyınshı'):(p===me?'Siz':'Dosıńız')}
+function start(m){mode=m;turn=0;out=[];busy=false;$('menu').hidden=true;$('game').hidden=false;$('word').textContent='';draw()}
+function loser(){return [0,1].find(p=>out.includes(p*2)&&out.includes(p*2+1))}
+function draw(){
+  const l=loser();
+  hands.forEach((h,i)=>{
+    h.classList.toggle('out',out.includes(i));h.classList.remove('on');
+    h.disabled=busy||l!==undefined||out.includes(i)||(mode!=='local'&&turn!==me);
+  });
+  $('again').hidden=l===undefined;
+  $('msg').textContent=l!==undefined?'🏆 Jeńimpaz: '+name(1-l):
+    'Gezek: '+name(turn)+'. Sanawdı baslaw ushın qoldı basıń.';
+}
+function rnd(){const a=[0,1,2,3].filter(x=>!out.includes(x));return a[Math.floor(Math.random()*a.length)]}
+function pick(i){
+  if(mode==='guest')return conn.send({t:'pick',i});
+  go(rnd(),WORDS.length);
+}
+function go(i,n){
+  if(busy||out.includes(i))return;
+  if(mode==='host')conn.send({t:'go',i,n});
+  busy=true;draw();
+  const alive=[0,1,2,3].filter(x=>!out.includes(x)),s=alive.indexOf(i);
+  let k=0;
+  const step=()=>{
+    const h=alive[(s+k)%alive.length];
+    hands.forEach((b,x)=>b.classList.toggle('on',x===h));
+    $('word').textContent=WORDS[k];
+    window.Telegram?.WebApp?.HapticFeedback?.impactOccurred('light');
+    if(++k<n)return setTimeout(step,420);
+    setTimeout(()=>{out.push(h);turn=1-turn;busy=false;$('word').textContent='';draw()},900);
+  };
+  step();
+}
+function again(){
+  if(mode==='guest')return conn.send({t:'again'});
+  if(mode==='host')conn.send({t:'again'});
+  start(mode);
+}
+function link(c){
+  conn=c;
+  c.on('data',d=>{
+    if(mode==='host'){
+      if(d.t==='pick'&&turn===1&&[0,1,2,3].includes(d.i))go(rnd(),WORDS.length);
+      if(d.t==='again'&&loser()!==undefined)again();
+    }else{
+      if(d.t==='go')go(d.i,d.n);
+      if(d.t==='again')start('guest');
+    }
+  });
+  c.on('close',()=>{$('msg').textContent='Baylanıs úzildi. Bas menyuge qaytıń.';hands.forEach(h=>h.disabled=true)});
+}
+function fail(){$('status').textContent='Baylanıs bolmadı. Kodtı tekserip, qayta urınıp kóriń.'}
+function host(){
+  const code=Math.floor(10000+Math.random()*90000);
+  peer?.destroy();peer=new Peer('awel-'+code);
+  peer.on('error',fail);
+  peer.on('open',()=>$('status').textContent='Kod: '+code+'. Onı dosıńızǵa jiberiń hám kútiń.');
+  peer.on('connection',c=>{
+    if(conn)return c.close();
+    link(c);c.on('open',()=>{me=0;start('host')});
+  });
+}
+function join(){
+  $('status').textContent='Jalǵanıp atır...';
+  peer?.destroy();peer=new Peer();
+  peer.on('error',fail);
+  peer.on('open',()=>{
+    const c=peer.connect('awel-'+$('code').value.trim(),{reliable:true});
+    link(c);c.on('open',()=>{me=1;start('guest')});
+  });
+}
+window.Telegram?.WebApp?.expand();
+</script>
+</body>
+</html>
